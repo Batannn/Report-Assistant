@@ -1,0 +1,5 @@
+streamlit>=1.68.0
+arxiv>=4.1.1
+openai>=1.50.0
+pydantic>=2.9.0
+python-dotenv>=1.0.1
