@@ -1,4 +1,5 @@
 import os
+import time
 from openai import OpenAI
 from src.research_assistant.schemas import Paper, PaperSummary
 
@@ -7,15 +8,14 @@ def _get_client() -> OpenAI | None:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         return None
-    base_url = os.getenv("OPENAI_BASE_URL")  # Optional: works with OpenRouter, Ollama, Gemini OpenAI-compat, etc.
+    base_url = os.getenv("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
     return OpenAI(api_key=api_key, base_url=base_url)
 
 
-def summarize_paper(paper: Paper) -> PaperSummary:
-    """Summarize a single paper into structured fields."""
+def summarize_paper(paper: Paper, pause_seconds: float = 1.5) -> PaperSummary:
+    """Summarize a single paper into structured fields using Groq / OpenAI-compatible API."""
     client = _get_client()
 
-    # Fallback when no API key is configured yet so teammates can still test the app
     if client is None:
         return PaperSummary(
             paper_id=paper.paper_id,
@@ -24,31 +24,44 @@ def summarize_paper(paper: Paper) -> PaperSummary:
             year=paper.year,
             url=paper.url,
             objective=f"Investigates topics related to: {paper.title}.",
-            methodology="Extracted from abstract (connect LLM API key for deep extraction).",
+            methodology="Extracted from abstract (set OPENAI_API_KEY in .env for LLM extraction).",
             key_findings=paper.abstract[:280] + ("..." if len(paper.abstract) > 280 else ""),
-            limitations="Full-text limitations not parsed in abstract-only fallback mode.",
+            limitations="Full-text limitations not parsed in fallback mode.",
         )
 
+    model = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
     prompt = (
-        "Analyze the following scientific paper abstract and extract four concise fields:\n"
-        "1. Objective\n2. Methodology\n3. Key Findings\n4. Limitations\n"
-        "Stay strictly grounded in the provided text. Do not invent facts.\n\n"
+        "Analyze the scientific paper abstract below and return ONLY a valid JSON object "
+        "with exact string keys: \"objective\", \"methodology\", \"key_findings\", \"limitations\".\n"
+        "Stay strictly grounded in the abstract; do not invent facts.\n\n"
         f"Title: {paper.title} ({paper.year})\n"
         f"Abstract: {paper.abstract}"
     )
 
-    response = client.beta.chat.completions.parse(
-        model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+    completion = client.chat.completions.create(
+        model=model,
         messages=[
-            {"role": "system", "content": "You are a precise scientific literature analyst."},
+            {"role": "system", "content": "You are a precise scientific literature analyst. Output valid JSON only."},
             {"role": "user", "content": prompt},
         ],
-        response_format=PaperSummary,
+        response_format={"type": "json_object"},
+        temperature=0.2,
     )
-    parsed = response.choices[0].message.parsed
-    parsed.paper_id = paper.paper_id
-    parsed.title = paper.title
-    parsed.authors = paper.authors
-    parsed.year = paper.year
-    parsed.url = paper.url
-    return parsed
+
+    raw_json = completion.choices[0].message.content or "{}"
+    data = PaperSummary.model_validate_json(raw_json)
+
+    if pause_seconds > 0:
+        time.sleep(pause_seconds)
+
+    return PaperSummary(
+        paper_id=paper.paper_id,
+        title=paper.title,
+        authors=paper.authors,
+        year=paper.year,
+        url=paper.url,
+        objective=data.objective,
+        methodology=data.methodology,
+        key_findings=data.key_findings,
+        limitations=data.limitations,
+    )
