@@ -27,6 +27,7 @@ Report-Assistant/
 ├── .env.example                     # Template for API keys and model configuration
 ├── .gitignore                       # Ignores .venv/, .env, __pycache__/, generated outputs
 ├── main.py                          # CLI entry point for headless runs & testing
+├── .streamlit/config.toml           # Colors and fonts of the web app (light and dark)
 ├── app.py                           # Streamlit web frontend (Report Studio + Follow-up Q&A)
 └── src/
     └── research_assistant/
@@ -42,7 +43,8 @@ Report-Assistant/
         │   └── lab_data.py          # Statistics from uploaded .csv/.xlsx measurements
         └── report/
             ├── __init__.py
-            └── generator.py         # Cross-paper synthesis, citations, and file exporters
+            ├── generator.py         # Cross-paper synthesis, citations, and file exporters
+            └── citations.py         # Links [1], [2] in the displayed report to their papers
 ```
 
 ---

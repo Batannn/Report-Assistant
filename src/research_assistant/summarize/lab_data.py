@@ -124,7 +124,7 @@ def _describe(name: str, df: pd.DataFrame) -> str | None:
         f"**{_escape(name)}**: {len(df)} rows, {len(df.columns)} columns",
         "",
         "| Column | n | Mean | Std (sample) | Min | Median | Max |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     notes = []
     has_numbers = False
