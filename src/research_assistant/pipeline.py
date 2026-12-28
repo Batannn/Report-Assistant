@@ -10,7 +10,9 @@ def run_research_pipeline(
     max_papers: int = 5,
     depth: str = "Standard",
     on_progress: Callable[[str], None] | None = None,
+    lab_data: str | None = None,
 ) -> ResearchReport:
+    """Search, summarize and report. `lab_data` is the output of `summarize_lab_data`."""
     if on_progress:
         on_progress(f"Searching scientific publications for '{topic}'...")
     papers = search_papers(topic=topic, max_results=max_papers)
@@ -23,4 +25,4 @@ def run_research_pipeline(
 
     if on_progress:
         on_progress("Synthesizing final research report...")
-    return generate_report(topic=topic, summaries=summaries, depth=depth)
+    return generate_report(topic=topic, summaries=summaries, depth=depth, lab_data=lab_data)

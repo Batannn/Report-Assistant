@@ -11,7 +11,7 @@ Writing scientific literature reviews and university laboratory reports requires
 **Research Assistant** automates the heavy lifting while keeping outputs grounded in retrieved sources:
 1. **Literature Retrieval:** Searches open academic repositories (arXiv with automatic OpenAlex fallback) for relevant publications on a user-defined topic.
 2. **Structured Paper Analysis:** Extracts each paper's objective, methodology, key findings, and limitations into a strict Pydantic schema.
-3. **Lab Data Integration *(Planned/In Progress)*:** Parses uploaded experimental data (`.csv`, `.xlsx`) deterministically in Python to compute statistics before passing verified summaries to the LLM.
+3. **Lab Data Integration:** Parses uploaded experimental data (`.csv`, `.xlsx`) deterministically in Python to compute statistics before passing verified summaries to the LLM. The computed table is added to the report unchanged.
 4. **Report Synthesis & Export:** Combines literature insights and experimental results into a structured academic report with inline citations (`[1]`, `[2]`, ...) and downloadable formats (`.md`, `.docx`, `.pdf`, `.tex`), plus a follow-up Q&A interface.
 
 ---
@@ -38,7 +38,8 @@ Report-Assistant/
         │   └── arxiv_client.py      # Academic search connectors (arXiv + OpenAlex fallback)
         ├── summarize/
         │   ├── __init__.py
-        │   └── summarizer.py        # Per-paper structured summarization & lab data parsing
+        │   ├── summarizer.py        # Per-paper structured summarization
+        │   └── lab_data.py          # Statistics from uploaded .csv/.xlsx measurements
         └── report/
             ├── __init__.py
             └── generator.py         # Cross-paper synthesis, citations, and file exporters
@@ -156,6 +157,8 @@ Open the local URL shown in the terminal (typically `http://localhost:8501`).
 ```bash
 python main.py --topic "Large Language Models in Software Engineering" --papers 4 --depth Standard --out report.md
 ```
+Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
+CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
 
 ---
 
