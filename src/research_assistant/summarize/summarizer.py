@@ -1,7 +1,29 @@
 import os
 import time
 from openai import OpenAI
+from pydantic import BaseModel, field_validator
 from src.research_assistant.schemas import Paper, PaperSummary
+
+NOT_REPORTED = "Not reported in the abstract."
+
+
+class _Extraction(BaseModel):
+    """The four fields the LLM is asked for; metadata always comes from the retrieved Paper."""
+
+    objective: str = NOT_REPORTED
+    methodology: str = NOT_REPORTED
+    key_findings: str = NOT_REPORTED
+    limitations: str = NOT_REPORTED
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _to_text(cls, value: object) -> object:
+        """Models sometimes answer null, "" or a list of points instead of a string."""
+        if isinstance(value, list):
+            value = "; ".join(str(item).strip() for item in value if item)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return NOT_REPORTED
+        return value
 
 
 def _get_client() -> OpenAI | None:
@@ -49,7 +71,7 @@ def summarize_paper(paper: Paper, pause_seconds: float = 1.5) -> PaperSummary:
     )
 
     raw_json = completion.choices[0].message.content or "{}"
-    data = PaperSummary.model_validate_json(raw_json)
+    data = _Extraction.model_validate_json(raw_json)
 
     if pause_seconds > 0:
         time.sleep(pause_seconds)

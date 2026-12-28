@@ -132,13 +132,13 @@ cd Report-Assistant
 
 ### Step 2: Configure Environment Variables (`.env`)
 
-Create a `.env` file in the root `Report-Assistant/` directory (never commit this file to GitHub):
+Copy `.env.example` to `.env` in the root `Report-Assistant/` directory and fill in your key (never commit this file to GitHub):
 
 ```env
 # Using Groq Free Tier (OpenAI-compatible endpoint)
 OPENAI_API_KEY=gsk_your_groq_api_key_here
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
-LLM_MODEL=llama-3.3-70b-versatile
+LLM_MODEL=openai/gpt-oss-20b
 ```
 
 *(You can also point `OPENAI_BASE_URL` to OpenAI, OpenRouter, or a local Ollama instance without changing any Python code.)*
