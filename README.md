@@ -33,6 +33,8 @@ Report-Assistant/
     └── research_assistant/
         ├── __init__.py
         ├── schemas.py               # Shared Pydantic contracts (Paper, PaperSummary, ResearchReport)
+        ├── llm.py                   # Language model client and model name, used by every step
+        ├── errors.py                # Messages for failures the user can fix
         ├── pipeline.py              # End-to-end orchestrator (Search -> Summarize -> Report)
         ├── search/
         │   ├── __init__.py
@@ -45,7 +47,7 @@ Report-Assistant/
             ├── __init__.py
             ├── generator.py         # Cross-paper synthesis, citations, and file exporters
             ├── export.py            # .docx, .pdf and .tex export (fonts/ holds the PDF font)
-            └── citations.py         # Links [1], [2] in the displayed report to their papers
+            └── citations.py         # Reference list, citation links and citation checks
 ```
 
 ---

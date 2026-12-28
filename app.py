@@ -3,9 +3,10 @@ from urllib.parse import urlparse
 
 import streamlit as st
 from dotenv import load_dotenv
-from openai import OpenAI
+from src.research_assistant.errors import describe_error
+from src.research_assistant.llm import get_client, get_model
 from src.research_assistant.pipeline import run_research_pipeline
-from src.research_assistant.report.citations import link_citations
+from src.research_assistant.report.citations import check_citations, link_citations
 from src.research_assistant.report.export import FORMATS
 from src.research_assistant.summarize.lab_data import summarize_lab_data
 
@@ -67,6 +68,14 @@ def outline(has_key: bool, has_lab_data: bool, max_papers: int) -> list[tuple[st
     return sections
 
 
+def show_error(exc: Exception) -> None:
+    """Show an expected failure as a message; let bugs surface with their traceback."""
+    message = describe_error(exc)
+    if message is None:
+        raise exc
+    st.error(message)
+
+
 st.set_page_config(page_title="Research Assistant", page_icon=":material/menu_book:", layout="wide")
 st.html(STYLE)
 st.session_state.setdefault("report", None)
@@ -116,17 +125,21 @@ with st.form("topic_form", border=False):
 if submitted and not topic:
     st.warning("Enter a research topic first")
 elif submitted:
-    with st.status("Generating the report", expanded=True):
-        new_report = run_research_pipeline(
-            topic=topic,
-            max_papers=max_papers,
-            depth=depth,
-            on_progress=st.write,
-            lab_data=lab_data,
-        )
-    st.session_state.report = new_report
-    st.session_state.chat_history = []
-    st.rerun()
+    try:
+        with st.status("Generating the report", expanded=True):
+            new_report = run_research_pipeline(
+                topic=topic,
+                max_papers=max_papers,
+                depth=depth,
+                on_progress=st.write,
+                lab_data=lab_data,
+            )
+    except Exception as exc:
+        show_error(exc)
+    else:
+        st.session_state.report = new_report
+        st.session_state.chat_history = []
+        st.rerun()
 
 if report is None:
     sheet_column, rail_column = st.columns([3, 1], gap="large")
@@ -165,10 +178,13 @@ else:
             for number, source in enumerate(report.sources, start=1):
                 citation = link_citations(f"[{number}]", report.sources)
                 st.markdown(f"{citation} :small[{source.title}, {source.year}]")
+            problems = check_citations(report)
+            if problems:
+                with st.expander(f"Citations to check ({len(problems)})"):
+                    for problem in problems:
+                        st.markdown(f":small[{problem}]")
 
     with tab_sources:
-        if not report.sources:
-            st.markdown(":gray[No papers found. Try a broader topic]")
         for number, source in enumerate(report.sources, start=1):
             with st.expander(f"[{number}] {source.title} ({source.year})"):
                 st.markdown(f":gray[{', '.join(source.authors)}]")
@@ -195,17 +211,22 @@ else:
                 st.markdown(follow_up)
 
             with st.chat_message("assistant", avatar=AVATARS["assistant"]):
-                client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL"))
-                completion = client.chat.completions.create(
-                    model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": f"Answer questions grounded in this research report:\n\n{report.markdown_content}",
-                        },
-                        *st.session_state.chat_history,
-                    ],
-                )
-                reply = completion.choices[0].message.content or ""
-                st.markdown(link_citations(reply, report.sources))
-                st.session_state.chat_history.append({"role": "assistant", "content": reply})
+                try:
+                    completion = get_client().chat.completions.create(
+                        model=get_model(),
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": "Answer questions grounded in this research report:\n\n"
+                                + report.markdown_content,
+                            },
+                            *st.session_state.chat_history,
+                        ],
+                    )
+                except Exception as exc:
+                    st.session_state.chat_history.pop()  # so that the question can be asked again
+                    show_error(exc)
+                else:
+                    reply = completion.choices[0].message.content or ""
+                    st.markdown(link_citations(reply, report.sources))
+                    st.session_state.chat_history.append({"role": "assistant", "content": reply})

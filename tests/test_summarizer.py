@@ -30,7 +30,7 @@ def summarize_with(monkeypatch):
         message = SimpleNamespace(message=SimpleNamespace(content=content))
         create = lambda **kwargs: SimpleNamespace(choices=[message])  # noqa: E731
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-        monkeypatch.setattr(summarizer, "_get_client", lambda: client)
+        monkeypatch.setattr(summarizer, "get_client", lambda: client)
         return summarizer.summarize_paper(PAPER, pause_seconds=0)
 
     return run

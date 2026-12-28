@@ -119,13 +119,12 @@ def test_llm_report_gets_lab_data_and_appends_it_verbatim(monkeypatch, lab_data)
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="REPORT"))])
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.setattr(generator, "OpenAI", lambda **kwargs: client)
+    monkeypatch.setattr(generator, "get_client", lambda: client)
 
     markdown = generator.generate_report("T", [], lab_data=lab_data).markdown_content
     if lab_data:
         assert "EXPERIMENTAL DATA:\nLAB TABLE" in prompts[0]
-        assert markdown == "REPORT\n\n## Appendix: Experimental Data\n\nLAB TABLE\n"
+        assert markdown == "REPORT\n\n## 5. References\n\n\n\n## Appendix: Experimental Data\n\nLAB TABLE\n"
     else:
         assert "EXPERIMENTAL DATA" not in prompts[0]
-        assert markdown == "REPORT"
+        assert markdown == "REPORT\n\n## 5. References\n\n"

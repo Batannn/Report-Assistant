@@ -1,7 +1,9 @@
 import argparse
 from pathlib import Path
 from dotenv import load_dotenv
+from src.research_assistant.errors import describe_error
 from src.research_assistant.pipeline import run_research_pipeline
+from src.research_assistant.report.citations import check_citations
 from src.research_assistant.report.export import FORMATS
 from src.research_assistant.summarize.lab_data import summarize_lab_data
 
@@ -28,15 +30,23 @@ def main() -> None:
         except (OSError, ValueError) as exc:
             parser.error(f"--lab-data: {exc}")
 
-    report = run_research_pipeline(
-        topic=args.topic,
-        max_papers=args.papers,
-        depth=args.depth,
-        on_progress=lambda msg: print(f"[INFO] {msg}"),
-        lab_data=lab_data,
-    )
+    try:
+        report = run_research_pipeline(
+            topic=args.topic,
+            max_papers=args.papers,
+            depth=args.depth,
+            on_progress=lambda msg: print(f"[INFO] {msg}"),
+            lab_data=lab_data,
+        )
+    except Exception as exc:
+        message = describe_error(exc)
+        if message is None:
+            raise
+        raise SystemExit(f"[ERROR] {message}") from exc
 
     output_path.write_bytes(output_format.export(report))
+    for problem in check_citations(report):
+        print(f"[CHECK] {problem}")
     print(f"\nDone! Report saved to {output_path.resolve()}")
 
 

@@ -30,7 +30,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import HRFlowable, Indenter, ListFlowable, ListItem, Paragraph
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
-from src.research_assistant.report.citations import link_citations
+from src.research_assistant.report.citations import CITATION, cited_numbers, is_reference_heading, link_citations
 from src.research_assistant.schemas import PaperSummary, ResearchReport
 
 FONT_DIR = Path(__file__).parent / "fonts"
@@ -338,10 +338,9 @@ def to_tex(report: ResearchReport) -> str:
     for node in nodes:
         if node.type == "heading":
             level = int(node.tag[1])
-            text = re.sub(r"^\d+(\.\d+)*[.)]\s+", "", _plain(node))
             if skipped_level and level > skipped_level:
                 continue
-            skipped_level = level if text.strip(" :").lower() in ("references", "bibliography") else 0
+            skipped_level = level if is_reference_heading(_plain(node)) else 0
             if skipped_level:
                 continue
             command = _TEX_SECTIONS[min(level - top, len(_TEX_SECTIONS) - 1)]
@@ -427,8 +426,8 @@ def _tex_citations(text: str, source_count: int) -> str:
     """Escape `text`, turning [n] and [1, 2] into \\cite when all numbers are known sources."""
     parts = []
     position = 0
-    for match in re.finditer(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]", text):
-        numbers = [int(number) for number in re.findall(r"\d+", match[1])]
+    for match in re.finditer(CITATION, text):
+        numbers = cited_numbers(match["numbers"])
         if all(1 <= number <= source_count for number in numbers):
             parts.append(_tex_text(text[position:match.start()]))
             parts.append("\\cite{" + ",".join(f"ref{number}" for number in numbers) + "}")

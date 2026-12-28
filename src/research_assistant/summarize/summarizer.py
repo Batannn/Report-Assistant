@@ -1,7 +1,6 @@
-import os
 import time
-from openai import OpenAI
 from pydantic import BaseModel, field_validator
+from src.research_assistant.llm import get_client, get_model
 from src.research_assistant.schemas import Paper, PaperSummary
 
 NOT_REPORTED = "Not reported in the abstract."
@@ -26,32 +25,29 @@ class _Extraction(BaseModel):
         return value
 
 
-def _get_client() -> OpenAI | None:
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        return None
-    base_url = os.getenv("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
-    return OpenAI(api_key=api_key, base_url=base_url)
+def summarize_from_abstract(paper: Paper, methodology: str = NOT_REPORTED) -> PaperSummary:
+    """Summary without an LLM: the start of the abstract, and `methodology` as an explanation."""
+    return PaperSummary(
+        paper_id=paper.paper_id,
+        title=paper.title,
+        authors=paper.authors,
+        year=paper.year,
+        url=paper.url,
+        objective=f"Investigates topics related to: {paper.title}.",
+        methodology=methodology,
+        key_findings=paper.abstract[:280] + ("..." if len(paper.abstract) > 280 else ""),
+        limitations="Full-text limitations not parsed in fallback mode.",
+    )
 
 
 def summarize_paper(paper: Paper, pause_seconds: float = 1.5) -> PaperSummary:
     """Summarize a single paper into structured fields using Groq / OpenAI-compatible API."""
-    client = _get_client()
-
+    client = get_client()
     if client is None:
-        return PaperSummary(
-            paper_id=paper.paper_id,
-            title=paper.title,
-            authors=paper.authors,
-            year=paper.year,
-            url=paper.url,
-            objective=f"Investigates topics related to: {paper.title}.",
-            methodology="Extracted from abstract (set OPENAI_API_KEY in .env for LLM extraction).",
-            key_findings=paper.abstract[:280] + ("..." if len(paper.abstract) > 280 else ""),
-            limitations="Full-text limitations not parsed in fallback mode.",
+        return summarize_from_abstract(
+            paper, "Extracted from abstract (set OPENAI_API_KEY in .env for LLM extraction)."
         )
 
-    model = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
     prompt = (
         "Analyze the scientific paper abstract below and return ONLY a valid JSON object "
         "with exact string keys: \"objective\", \"methodology\", \"key_findings\", \"limitations\".\n"
@@ -61,7 +57,7 @@ def summarize_paper(paper: Paper, pause_seconds: float = 1.5) -> PaperSummary:
     )
 
     completion = client.chat.completions.create(
-        model=model,
+        model=get_model(),
         messages=[
             {"role": "system", "content": "You are a precise scientific literature analyst. Output valid JSON only."},
             {"role": "user", "content": prompt},
