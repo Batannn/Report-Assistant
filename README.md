@@ -44,6 +44,7 @@ Report-Assistant/
         └── report/
             ├── __init__.py
             ├── generator.py         # Cross-paper synthesis, citations, and file exporters
+            ├── export.py            # .docx, .pdf and .tex export (fonts/ holds the PDF font)
             └── citations.py         # Links [1], [2] in the displayed report to their papers
 ```
 
@@ -159,6 +160,8 @@ Open the local URL shown in the terminal (typically `http://localhost:8501`).
 ```bash
 python main.py --topic "Large Language Models in Software Engineering" --papers 4 --depth Standard --out report.md
 ```
+The extension of `--out` sets the format: `.md`, `.docx`, `.pdf` or `.tex`.
+
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
 

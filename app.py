@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from src.research_assistant.pipeline import run_research_pipeline
 from src.research_assistant.report.citations import link_citations
+from src.research_assistant.report.export import FORMATS
 from src.research_assistant.summarize.lab_data import summarize_lab_data
 
 load_dotenv()
@@ -152,11 +153,12 @@ else:
         with sheet_column.container(key="sheet"):
             st.markdown(link_citations(report.markdown_content, report.sources))
         with rail_column:
+            suffix = st.selectbox("Format", list(FORMATS), format_func=lambda key: FORMATS[key].label)
             st.download_button(
-                "Download .md",
-                data=report.markdown_content,
-                file_name="research_report.md",
-                mime="text/markdown",
+                "Download",
+                data=lambda: FORMATS[suffix].export(report),  # built on click
+                file_name=f"research_report{suffix}",
+                mime=FORMATS[suffix].mime,
                 icon=":material/download:",
                 width="stretch",
             )
