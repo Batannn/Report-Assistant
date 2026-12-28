@@ -17,7 +17,14 @@ def main() -> None:
     parser.add_argument("--out", type=str, default="report.md", help=f"Output file, one of: {', '.join(FORMATS)}")
     parser.add_argument("--lab-data", type=Path, help="Lab measurements (.csv or .xlsx) to include in the report")
     parser.add_argument("--full-text", action="store_true", help="Also read the PDFs of arXiv papers (slower)")
+    parser.add_argument("--from-year", type=int, help="Oldest publication year")
+    parser.add_argument("--to-year", type=int, help="Newest publication year")
+    parser.add_argument(
+        "--keyword", action="append", help="Word that must appear in the title or abstract (can be repeated)"
+    )
     args = parser.parse_args()
+    if args.from_year and args.to_year and args.from_year > args.to_year:
+        parser.error("--from-year must not be after --to-year")
 
     output_path = Path(args.out)
     output_format = FORMATS.get(output_path.suffix.lower())
@@ -39,6 +46,9 @@ def main() -> None:
             on_progress=lambda msg: print(f"[INFO] {msg}"),
             lab_data=lab_data,
             full_text=args.full_text,
+            year_from=args.from_year,
+            year_to=args.to_year,
+            required_keywords=args.keyword,
         )
     except Exception as exc:
         message = describe_error(exc)

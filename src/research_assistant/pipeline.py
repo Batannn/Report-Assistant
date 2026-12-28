@@ -28,17 +28,27 @@ def run_research_pipeline(
     on_progress: Callable[[str], None] | None = None,
     lab_data: str | None = None,
     full_text: bool = False,
+    year_from: int | None = None,
+    year_to: int | None = None,
+    required_keywords: list[str] | None = None,
 ) -> ResearchReport:
     """Search, summarize and report. `lab_data` is the output of `summarize_lab_data`.
 
     With `full_text`, summaries also use excerpts from the PDFs of arXiv papers. That needs an API key.
+    The year bounds are inclusive, and every required keyword must appear in the title or abstract.
     """
     full_text = full_text and get_client() is not None
     if on_progress:
         on_progress(f"Searching scientific publications for '{topic}'...")
-    papers = search_papers(topic=topic, max_results=max_papers)
+    papers = search_papers(
+        topic=topic,
+        max_results=max_papers,
+        year_from=year_from,
+        year_to=year_to,
+        required_keywords=required_keywords,
+    )
     if not papers:  # an LLM asked to write without sources would invent them
-        raise ReportError(f"No papers found for '{topic}'. Try a broader topic or English keywords.")
+        raise ReportError(f"No papers found for '{topic}'. Try a broader topic, English words or fewer filters.")
 
     summaries = []
     for idx, paper in enumerate(papers, start=1):

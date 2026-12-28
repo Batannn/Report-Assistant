@@ -129,8 +129,16 @@ def _normalize_keywords(required_keywords: list[str] | str | None) -> list[str]:
     return [kw.strip().lower() for kw in required_keywords if kw and kw.strip()]
 
 
-def _build_arxiv_query(topic: str, year_from: int | None, year_to: int | None) -> str:
-    """Topic query, restricted to an original-submission date range when years are given."""
+def _build_arxiv_query(
+    topic: str,
+    year_from: int | None,
+    year_to: int | None,
+    required_keywords: list[str] | str | None = None,
+) -> str:
+    """Topic query, restricted to required keywords and an original-submission date range if given."""
+    for keyword in _normalize_keywords(required_keywords):
+        phrase = keyword.replace('"', " ")
+        topic = f'({topic}) AND (ti:"{phrase}" OR abs:"{phrase}")'
     if year_from is None and year_to is None:
         return topic
     start = f"{(year_from if year_from is not None else ARXIV_FIRST_YEAR):04d}01010000"
@@ -303,7 +311,7 @@ def search_papers(
       submittedDate range, OpenAlex from/to_publication_date, Semantic Scholar year) and
       re-checked afterwards.
     - required_keywords: every keyword must appear (case-insensitive) in the title or
-      abstract. Applied after fetching, so up to KEYWORD_OVERFETCH_FACTOR * max_results
+      abstract. Part of the arXiv query; for the other sources only applied after fetching, so up to KEYWORD_OVERFETCH_FACTOR * max_results
       papers are requested to still fill max_results.
 
     Temporary failures (HTTP 429, 500/502/503/504, timeouts, connection errors) are retried
@@ -330,7 +338,7 @@ def search_papers(
     )
     client._session = session  # the library exposes no timeout option; swap in our session
     search = arxiv.Search(
-        query=_build_arxiv_query(topic, year_from, year_to),
+        query=_build_arxiv_query(topic, year_from, year_to, required_keywords),
         max_results=fetch_count,
         sort_by=arxiv.SortCriterion.Relevance,
     )

@@ -168,6 +168,8 @@ The extension of `--out` sets the format: `.md`, `.docx`, `.pdf` or `.tex`.
 Add `--full-text` to summarize arXiv papers from their methods and conclusions too, not only the abstract.
 It is slower and needs an API key.
 
+Narrow the search with `--from-year 2020 --to-year 2024` and `--keyword stability` (repeat `--keyword` for more words).
+
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
 

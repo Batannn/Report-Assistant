@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from urllib.parse import urlparse
 
 import streamlit as st
@@ -87,6 +88,16 @@ with st.sidebar:
     st.header("Research Assistant")
     max_papers = st.slider("Number of papers", min_value=2, max_value=10, value=5)
     depth = st.selectbox("Report depth", ["Brief", "Standard", "Detailed"], index=1)
+    with st.expander("Filters"):
+        this_year = date.today().year
+        from_column, to_column = st.columns(2)
+        year_from = from_column.number_input("From year", 1900, this_year, value=None, placeholder="Any")
+        year_to = to_column.number_input("To year", 1900, this_year, value=None, placeholder="Any")
+        keywords = st.text_input(
+            "Required words",
+            placeholder="perovskite, stability",
+            help="Separated by commas. Each one must appear in the title or abstract.",
+        )
     full_text = st.toggle(
         "Read full papers",
         disabled=not api_key,
@@ -129,6 +140,8 @@ with st.form("topic_form", border=False):
 
 if submitted and not topic:
     st.warning("Enter a research topic first")
+elif submitted and year_from and year_to and year_from > year_to:
+    st.warning("The first year must not be after the last one")
 elif submitted:
     try:
         with st.status("Generating the report", expanded=True):
@@ -139,6 +152,9 @@ elif submitted:
                 on_progress=st.write,
                 lab_data=lab_data,
                 full_text=full_text,
+                year_from=year_from,
+                year_to=year_to,
+                required_keywords=keywords.split(","),
             )
     except Exception as exc:
         show_error(exc)
