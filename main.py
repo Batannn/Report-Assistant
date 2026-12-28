@@ -16,6 +16,7 @@ def main() -> None:
     parser.add_argument("--depth", type=str, default="Standard", choices=["Brief", "Standard", "Detailed"])
     parser.add_argument("--out", type=str, default="report.md", help=f"Output file, one of: {', '.join(FORMATS)}")
     parser.add_argument("--lab-data", type=Path, help="Lab measurements (.csv or .xlsx) to include in the report")
+    parser.add_argument("--full-text", action="store_true", help="Also read the PDFs of arXiv papers (slower)")
     args = parser.parse_args()
 
     output_path = Path(args.out)
@@ -37,6 +38,7 @@ def main() -> None:
             depth=args.depth,
             on_progress=lambda msg: print(f"[INFO] {msg}"),
             lab_data=lab_data,
+            full_text=args.full_text,
         )
     except Exception as exc:
         message = describe_error(exc)

@@ -42,6 +42,7 @@ Report-Assistant/
         ├── summarize/
         │   ├── __init__.py
         │   ├── summarizer.py        # Per-paper structured summarization
+        │   ├── full_text.py         # Methods and conclusions from arXiv PDFs
         │   └── lab_data.py          # Statistics from uploaded .csv/.xlsx measurements
         └── report/
             ├── __init__.py
@@ -163,6 +164,9 @@ Open the local URL shown in the terminal (typically `http://localhost:8501`).
 python main.py --topic "Large Language Models in Software Engineering" --papers 4 --depth Standard --out report.md
 ```
 The extension of `--out` sets the format: `.md`, `.docx`, `.pdf` or `.tex`.
+
+Add `--full-text` to summarize arXiv papers from their methods and conclusions too, not only the abstract.
+It is slower and needs an API key.
 
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.

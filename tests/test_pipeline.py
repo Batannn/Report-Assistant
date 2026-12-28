@@ -30,7 +30,7 @@ def run(monkeypatch):
     """Run the pipeline without an API key, with the given papers and summarizer."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
-    def run(papers=PAPERS, summarize=summarize_from_abstract):
+    def run(papers=PAPERS, summarize=lambda paper, **kwargs: summarize_from_abstract(paper)):
         messages = []
         monkeypatch.setattr(pipeline, "search_papers", lambda topic, max_results: papers)
         monkeypatch.setattr(pipeline, "summarize_paper", summarize)
@@ -46,7 +46,7 @@ def test_no_papers_stops_before_the_llm_can_invent_a_report(run):
 
 @pytest.mark.parametrize("error", [api_error(openai.RateLimitError, 429), ValueError("bad JSON")])
 def test_one_failed_paper_falls_back_to_its_abstract(run, error):
-    def summarize(paper):
+    def summarize(paper, **kwargs):
         if paper.paper_id == "1":
             raise error
         return summarize_from_abstract(paper)
@@ -57,7 +57,7 @@ def test_one_failed_paper_falls_back_to_its_abstract(run, error):
 
 
 def test_rejected_key_is_not_hidden(run):
-    def summarize(paper):
+    def summarize(paper, **kwargs):
         raise api_error(openai.AuthenticationError, 401)
 
     with pytest.raises(openai.AuthenticationError) as info:

@@ -87,6 +87,11 @@ with st.sidebar:
     st.header("Research Assistant")
     max_papers = st.slider("Number of papers", min_value=2, max_value=10, value=5)
     depth = st.selectbox("Report depth", ["Brief", "Standard", "Detailed"], index=1)
+    full_text = st.toggle(
+        "Read full papers",
+        disabled=not api_key,
+        help="Uses methods and conclusions from arXiv PDFs, not only abstracts. Slower, needs an API key.",
+    )
     lab_file = st.file_uploader(
         "Lab measurements (optional)",
         type=["csv", "xlsx"],
@@ -133,6 +138,7 @@ elif submitted:
                 depth=depth,
                 on_progress=st.write,
                 lab_data=lab_data,
+                full_text=full_text,
             )
     except Exception as exc:
         show_error(exc)
