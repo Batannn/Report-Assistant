@@ -1,0 +1,38 @@
+# Look of the web app. Fonts are bundled with Streamlit, so nothing is loaded from outside.
+[client]
+toolbarMode = "minimal"
+
+[theme]
+font = "sans-serif"
+headingFont = "serif"
+codeFont = "monospace"
+baseRadius = "8px"
+buttonRadius = "8px"
+headingFontSizes = ["32px", "22px", "18px", "16px", "15px", "14px"]
+headingFontWeights = [500, 500, 500, 500, 500, 500]
+showWidgetBorder = true
+linkUnderline = false
+
+[theme.light]
+primaryColor = "#1f5c4a"
+backgroundColor = "#fafafa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#171717"
+linkColor = "#1f5c4a"
+borderColor = "#e4e4e5"
+
+[theme.light.sidebar]
+backgroundColor = "#f4f4f5"
+secondaryBackgroundColor = "#ffffff"
+
+[theme.dark]
+primaryColor = "#2f7d66"
+backgroundColor = "#141415"
+secondaryBackgroundColor = "#19191b"
+textColor = "#ededed"
+linkColor = "#7fc4ac"
+borderColor = "#2c2c2e"
+
+[theme.dark.sidebar]
+backgroundColor = "#0f0f10"
+secondaryBackgroundColor = "#19191b"

@@ -1,19 +1,80 @@
 import os
+from urllib.parse import urlparse
+
 import streamlit as st
 from dotenv import load_dotenv
 from openai import OpenAI
 from src.research_assistant.pipeline import run_research_pipeline
+from src.research_assistant.report.citations import link_citations
 from src.research_assistant.summarize.lab_data import summarize_lab_data
 
 load_dotenv()
 
-st.set_page_config(page_title="Research Assistant", page_icon="📚", layout="wide")
-st.title("📚 Research Assistant – Scientific Helper")
-st.caption("Search scientific literature, summarize papers, and generate grounded reports.")
+# Colors, fonts and radii live in .streamlit/config.toml; this only covers what the theme cannot.
+STYLE = """
+<style>
+.stMainBlockContainer { max-width: 1120px; padding: 64px 32px 80px; }
+.stSidebar h2 { padding-bottom: 16px; }
+.stForm { margin-bottom: 16px; }
+/* The accent is too dark for small text on the dark theme */
+[role="tab"][aria-selected="true"], [data-testid="stSliderThumbValue"] { color: inherit; }
 
-# Sidebar controls
+/* The report, set like a journal page */
+.st-key-sheet {
+    background: light-dark(#ffffff, #19191b);
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: 12px;
+    padding: 48px 56px;
+}
+.st-key-sheet p, .st-key-sheet li {
+    font-family: "Source Serif", serif;
+    font-size: 16px;
+    line-height: 26px;
+}
+.st-key-sheet strong { font-weight: 600; }
+.st-key-sheet table { font-size: 14px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+    .stMainBlockContainer { padding: 56px 16px 64px; }
+    .st-key-sheet { padding: 24px 20px; }
+}
+</style>
+"""
+
+
+AVATARS = {"user": ":material/person:", "assistant": ":material/menu_book:"}
+
+
+def outline(has_key: bool, has_lab_data: bool, max_papers: int) -> list[tuple[str, str]]:
+    """Sections of the report that will be generated, as (title, what it holds)."""
+    if has_key:
+        sections = [
+            ("Executive summary", "The state of the topic in a few paragraphs"),
+            ("Key themes and methodologies", f"How up to {max_papers} studies approach the problem"),
+            ("Comparative findings", "Where the results agree and where they differ"),
+            ("Research gaps", "Open questions named by the papers"),
+            ("References", "Every cited paper with a link"),
+        ]
+        lab = ("Appendix: experimental data", "Your measurements, computed locally")
+        return sections + [lab] if has_lab_data else sections
+    sections = [
+        ("Executive summary", "What was searched and how many papers were found"),
+        ("Paper-by-paper breakdown", f"Up to {max_papers} papers, each with an excerpt from its abstract"),
+        ("References", "Every listed paper with a link"),
+    ]
+    if has_lab_data:
+        sections.insert(2, ("Experimental data", "Your measurements, computed locally"))
+    return sections
+
+
+st.set_page_config(page_title="Research Assistant", page_icon=":material/menu_book:", layout="wide")
+st.html(STYLE)
+st.session_state.setdefault("report", None)
+st.session_state.setdefault("chat_history", [])
+
+api_key = os.getenv("OPENAI_API_KEY")
+
 with st.sidebar:
-    st.header("Report Settings")
+    st.header("Research Assistant")
     max_papers = st.slider("Number of papers", min_value=2, max_value=10, value=5)
     depth = st.selectbox("Report depth", ["Brief", "Standard", "Detailed"], index=1)
     lab_file = st.file_uploader(
@@ -30,91 +91,119 @@ with st.sidebar:
         else:
             with st.expander("Lab data summary"):
                 st.markdown(lab_data)
-    st.divider()
-    st.markdown("**Pipeline Status**")
-    if os.getenv("OPENAI_API_KEY"):
-        st.success("LLM API Key detected")
+    if api_key:
+        st.markdown(":small[:green[●] API key found]")
     else:
-        st.warning("No OPENAI_API_KEY set — running in abstract-fallback mode")
+        st.markdown(
+            ":small[:orange[●] No API key]  \n:small[:gray[Reports list abstracts without a synthesis. "
+            "Set OPENAI_API_KEY in .env to change that.]]"
+        )
 
-# Topic input bar
-topic = st.text_input(
-    "Research Topic",
-    placeholder="e.g., Retrieval-Augmented Generation for scientific literature synthesis",
-)
-generate_clicked = st.button("Generate Report", type="primary", disabled=not topic.strip())
+report = st.session_state.report
 
-if "report" not in st.session_state:
-    st.session_state.report = None
-if "chat_history" not in st.session_state:
-    st.session_state.chat_history = []
+if report is None:
+    st.title("Turn a topic into a report with cited papers")
+    st.markdown(":gray[Searches open scientific repositories, summarizes each paper and links citations to their sources]")
 
-if generate_clicked and topic.strip():
-    st.session_state.chat_history = []
-    with st.status("Running research pipeline...", expanded=True) as status:
-        report = run_research_pipeline(
-            topic=topic.strip(),
+with st.form("topic_form", border=False):
+    topic_column, button_column = st.columns([5, 1], vertical_alignment="bottom")
+    topic = topic_column.text_input(
+        "Research topic", placeholder="Retrieval-augmented generation for literature reviews"
+    ).strip()
+    submitted = button_column.form_submit_button("Generate report", type="primary", width="stretch")
+
+if submitted and not topic:
+    st.warning("Enter a research topic first")
+elif submitted:
+    with st.status("Generating the report", expanded=True):
+        new_report = run_research_pipeline(
+            topic=topic,
             max_papers=max_papers,
             depth=depth,
-            on_progress=lambda msg: st.write(msg),
+            on_progress=st.write,
             lab_data=lab_data,
         )
-        st.session_state.report = report
-        status.update(label="Report generated!", state="complete", expanded=False)
+    st.session_state.report = new_report
+    st.session_state.chat_history = []
+    st.rerun()
 
-# Main workspace tabs
-if st.session_state.report is not None:
-    report = st.session_state.report
-    tab_report, tab_sources, tab_chat = st.tabs(
-        ["📄 Generated Report", f"🔬 Retrieved Papers ({len(report.sources)})", "💬 Follow-up Q&A"]
-    )
+if report is None:
+    sheet_column, rail_column = st.columns([3, 1], gap="large")
+    with sheet_column.container(key="sheet"):
+        st.subheader("What the report will contain")
+        sections = outline(bool(api_key), lab_data is not None, max_papers)
+        for number, (title, description) in enumerate(sections, start=1):
+            st.markdown(f"{number}. **{title}**  \n:gray[{description}]")
+    with rail_column:
+        st.markdown(
+            "**Where it searches**  \n"
+            ":small[:gray[arXiv first, then other open repositories if it is unavailable]]"
+        )
+        st.markdown(
+            "**Your measurements**  \n"
+            ":small[:gray[CSV or Excel with column names in the first row. "
+            "With decimal commas, separate CSV columns with semicolons.]]"
+        )
+else:
+    tab_report, tab_sources, tab_chat = st.tabs(["Report", f"Papers ({len(report.sources)})", "Questions"])
 
     with tab_report:
-        st.download_button(
-            label="⬇️ Download Report (.md)",
-            data=report.markdown_content,
-            file_name="research_report.md",
-            mime="text/markdown",
-        )
-        st.markdown(report.markdown_content)
+        sheet_column, rail_column = st.columns([3, 1], gap="large")
+        with sheet_column.container(key="sheet"):
+            st.markdown(link_citations(report.markdown_content, report.sources))
+        with rail_column:
+            st.download_button(
+                "Download .md",
+                data=report.markdown_content,
+                file_name="research_report.md",
+                mime="text/markdown",
+                icon=":material/download:",
+                width="stretch",
+            )
+            for number, source in enumerate(report.sources, start=1):
+                citation = link_citations(f"[{number}]", report.sources)
+                st.markdown(f"{citation} :small[{source.title}, {source.year}]")
 
     with tab_sources:
-        for idx, src in enumerate(report.sources, start=1):
-            with st.expander(f"[{idx}] {src.title} ({src.year})"):
-                st.markdown(f"**Authors:** {', '.join(src.authors)}")
-                st.markdown(f"**Link:** [{src.url}]({src.url})")
-                st.markdown(f"**Objective:** {src.objective}")
-                st.markdown(f"**Methodology:** {src.methodology}")
-                st.markdown(f"**Key Findings:** {src.key_findings}")
-                st.markdown(f"**Limitations:** {src.limitations}")
+        if not report.sources:
+            st.markdown(":gray[No papers found. Try a broader topic]")
+        for number, source in enumerate(report.sources, start=1):
+            with st.expander(f"[{number}] {source.title} ({source.year})"):
+                st.markdown(f":gray[{', '.join(source.authors)}]")
+                st.markdown(f"**Objective**  \n{source.objective}")
+                st.markdown(f"**Methodology**  \n{source.methodology}")
+                st.markdown(f"**Key findings**  \n{source.key_findings}")
+                st.markdown(f"**Limitations**  \n{source.limitations}")
+                if source.url:
+                    st.markdown(f"[Open on {urlparse(source.url).netloc}](<{source.url}>)")
 
     with tab_chat:
+        if not api_key:
+            st.markdown(":gray[Set `OPENAI_API_KEY` in `.env` to ask questions about this report]")
+        elif not st.session_state.chat_history:
+            st.markdown(":gray[Answers are based on this report only]")
         for msg in st.session_state.chat_history:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+            with st.chat_message(msg["role"], avatar=AVATARS[msg["role"]]):
+                st.markdown(link_citations(msg["content"], report.sources))
 
-        follow_up = st.chat_input("Ask a follow-up question about this report or its sources...")
+        follow_up = st.chat_input("Ask about this report", disabled=not api_key)
         if follow_up:
             st.session_state.chat_history.append({"role": "user", "content": follow_up})
-            with st.chat_message("user"):
+            with st.chat_message("user", avatar=AVATARS["user"]):
                 st.markdown(follow_up)
 
-            with st.chat_message("assistant"):
-                api_key = os.getenv("OPENAI_API_KEY")
-                if not api_key:
-                    reply = "Connect an `OPENAI_API_KEY` in `.env` to enable interactive follow-up Q&A over the report."
-                else:
-                    client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL"))
-                    completion = client.chat.completions.create(
-                        model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
-                        messages=[
-                            {
-                                "role": "system",
-                                "content": f"Answer questions grounded in this research report:\n\n{report.markdown_content}",
-                            },
-                            *st.session_state.chat_history,
-                        ],
-                    )
-                    reply = completion.choices[0].message.content or ""
-                st.markdown(reply)
+            with st.chat_message("assistant", avatar=AVATARS["assistant"]):
+                client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL"))
+                completion = client.chat.completions.create(
+                    model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": f"Answer questions grounded in this research report:\n\n{report.markdown_content}",
+                        },
+                        *st.session_state.chat_history,
+                    ],
+                )
+                reply = completion.choices[0].message.content or ""
+                st.markdown(link_citations(reply, report.sources))
                 st.session_state.chat_history.append({"role": "assistant", "content": reply})
