@@ -80,7 +80,7 @@ def test_pipeline_reads_full_text_only_with_a_key(monkeypatch, has_key, expected
 
     monkeypatch.setattr(pipeline, "get_client", lambda: object() if has_key else None)
     monkeypatch.setattr(pipeline, "fetch_excerpts", lambda item: "EXCERPTS")
-    monkeypatch.setattr(pipeline, "search_papers", lambda topic, max_results: [paper()])
+    monkeypatch.setattr(pipeline, "search_papers", lambda **kwargs: [paper()])
     monkeypatch.setattr(pipeline, "summarize_paper", summarize)
     monkeypatch.setattr(pipeline, "generate_report", lambda **kwargs: None)
     pipeline.run_research_pipeline("T", full_text=True)

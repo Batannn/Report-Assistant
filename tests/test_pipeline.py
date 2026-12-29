@@ -13,6 +13,7 @@ from src.research_assistant import pipeline  # noqa: E402
 from src.research_assistant.errors import ReportError, describe_error  # noqa: E402
 from src.research_assistant.report import generator  # noqa: E402
 from src.research_assistant.schemas import Paper  # noqa: E402
+from src.research_assistant.search import arxiv_client  # noqa: E402
 from src.research_assistant.summarize.summarizer import summarize_from_abstract  # noqa: E402
 
 PAPERS = [
@@ -32,7 +33,7 @@ def run(monkeypatch):
 
     def run(papers=PAPERS, summarize=lambda paper, **kwargs: summarize_from_abstract(paper)):
         messages = []
-        monkeypatch.setattr(pipeline, "search_papers", lambda topic, max_results: papers)
+        monkeypatch.setattr(pipeline, "search_papers", lambda **kwargs: papers)
         monkeypatch.setattr(pipeline, "summarize_paper", summarize)
         return pipeline.run_research_pipeline("T", on_progress=messages.append), messages
 
@@ -65,6 +66,16 @@ def test_rejected_key_is_not_hidden(run):
     assert "API key was rejected" in describe_error(info.value)
 
 
+def test_filters_reach_the_search(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(pipeline, "search_papers", lambda **kwargs: seen.update(kwargs) or [])
+    with pytest.raises(ReportError, match="fewer filters"):
+        pipeline.run_research_pipeline("T", max_papers=3, year_from=2020, year_to=2024, required_keywords=["x"])
+    assert seen == {
+        "topic": "T", "max_results": 3, "year_from": 2020, "year_to": 2024, "required_keywords": ["x"]
+    }
+
+
 def test_bugs_have_no_friendly_message():
     assert describe_error(KeyError("x")) is None
 
@@ -91,3 +102,10 @@ def test_llm_math_delimiters_are_converted_but_citations_are_not(monkeypatch):
 def test_empty_llm_answer_is_an_error(monkeypatch):
     with pytest.raises(ReportError, match="empty report"):
         generate(monkeypatch, "  ")
+
+
+def test_required_keywords_are_part_of_the_arxiv_query():
+    query = arxiv_client._build_arxiv_query("solar cell", 2019, None, ["Stability", " ", 'p-i-n "x"'])
+    assert '(ti:"stability" OR abs:"stability")' in query
+    assert '(ti:"p-i-n  x " OR abs:"p-i-n  x ")' in query
+    assert query.endswith("AND submittedDate:[201901010000 TO 210012312359]")

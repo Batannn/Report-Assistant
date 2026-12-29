@@ -9,7 +9,7 @@ An AI-powered research and academic writing assistant that searches scientific l
 Writing scientific literature reviews and university laboratory reports requires finding credible papers, comparing methodologies, connecting experimental measurements to existing theory, and formatting citations cleanly. 
 
 **Research Assistant** automates the heavy lifting while keeping outputs grounded in retrieved sources:
-1. **Literature Retrieval:** Searches open academic repositories (arXiv with automatic OpenAlex fallback) for relevant publications on a user-defined topic.
+1. **Literature Retrieval:** Searches open academic repositories (arXiv with automatic OpenAlex, then Semantic Scholar, fallback) for relevant publications on a user-defined topic.
 2. **Structured Paper Analysis:** Extracts each paper's objective, methodology, key findings, and limitations into a strict Pydantic schema.
 3. **Lab Data Integration:** Parses uploaded experimental data (`.csv`, `.xlsx`) deterministically in Python to compute statistics before passing verified summaries to the LLM. The computed table is added to the report unchanged.
 4. **Report Synthesis & Export:** Combines literature insights and experimental results into a structured academic report with inline citations (`[1]`, `[2]`, ...) and downloadable formats (`.md`, `.docx`, `.pdf`, `.tex`), plus a follow-up Q&A interface.
@@ -38,7 +38,7 @@ Report-Assistant/
         ├── pipeline.py              # End-to-end orchestrator (Search -> Summarize -> Report)
         ├── search/
         │   ├── __init__.py
-        │   └── arxiv_client.py      # Academic search connectors (arXiv + OpenAlex fallback)
+        │   └── arxiv_client.py      # Academic search connectors (arXiv + OpenAlex + Semantic Scholar fallbacks)
         ├── summarize/
         │   ├── __init__.py
         │   ├── summarizer.py        # Per-paper structured summarization
@@ -167,6 +167,8 @@ The extension of `--out` sets the format: `.md`, `.docx`, `.pdf` or `.tex`.
 
 Add `--full-text` to summarize arXiv papers from their methods and conclusions too, not only the abstract.
 It is slower and needs an API key.
+
+Narrow the search with `--from-year 2020 --to-year 2024` and `--keyword stability` (repeat `--keyword` for more words).
 
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
