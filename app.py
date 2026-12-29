@@ -3,6 +3,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from openai import OpenAI
 from src.research_assistant.pipeline import run_research_pipeline
+from src.research_assistant.summarize.lab_data import summarize_lab_data
 
 load_dotenv()
 
@@ -15,6 +16,20 @@ with st.sidebar:
     st.header("Report Settings")
     max_papers = st.slider("Number of papers", min_value=2, max_value=10, value=5)
     depth = st.selectbox("Report depth", ["Brief", "Standard", "Detailed"], index=1)
+    lab_file = st.file_uploader(
+        "Lab measurements (optional)",
+        type=["csv", "xlsx"],
+        help="First row: column names. Statistics are computed locally and added to the report.",
+    )
+    lab_data = None
+    if lab_file is not None:
+        try:
+            lab_data = summarize_lab_data(lab_file.getvalue(), lab_file.name)
+        except ValueError as exc:
+            st.error(f"Lab data not used: {exc}")
+        else:
+            with st.expander("Lab data summary"):
+                st.markdown(lab_data)
     st.divider()
     st.markdown("**Pipeline Status**")
     if os.getenv("OPENAI_API_KEY"):
@@ -42,6 +57,7 @@ if generate_clicked and topic.strip():
             max_papers=max_papers,
             depth=depth,
             on_progress=lambda msg: st.write(msg),
+            lab_data=lab_data,
         )
         st.session_state.report = report
         status.update(label="Report generated!", state="complete", expanded=False)

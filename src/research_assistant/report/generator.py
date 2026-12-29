@@ -3,8 +3,17 @@ from openai import OpenAI
 from src.research_assistant.schemas import PaperSummary, ResearchReport
 
 
-def generate_report(topic: str, summaries: list[PaperSummary], depth: str = "Standard") -> ResearchReport:
-    """Synthesize structured paper summaries into a cohesive Markdown research report."""
+def generate_report(
+    topic: str,
+    summaries: list[PaperSummary],
+    depth: str = "Standard",
+    lab_data: str | None = None,
+) -> ResearchReport:
+    """Synthesize structured paper summaries into a cohesive Markdown research report.
+
+    `lab_data` (Markdown from `summarize_lab_data`) is always included verbatim, so the
+    measured values in the report never depend on the LLM copying them correctly.
+    """
     api_key = os.getenv("OPENAI_API_KEY")
 
     references_block = "\n".join(
@@ -28,7 +37,9 @@ def generate_report(topic: str, summaries: list[PaperSummary], depth: str = "Sta
                 f"- **Key Findings:** {s.key_findings}\n"
                 f"- **Limitations:** {s.limitations}\n"
             )
-        sections.append("## 3. References\n" + references_block)
+        if lab_data:
+            sections.append(f"## 3. Experimental Data\n\n{lab_data}\n")
+        sections.append(f"## {4 if lab_data else 3}. References\n" + references_block)
         return ResearchReport(
             topic=topic,
             markdown_content="\n".join(sections),
@@ -57,6 +68,14 @@ def generate_report(topic: str, summaries: list[PaperSummary], depth: str = "Sta
         f"SOURCES:\n{sources_context}\n\n"
         f"REFERENCES LIST:\n{references_block}"
     )
+    if lab_data:
+        prompt += (
+            "\n\nThe user also measured the experimental data summarized below. In Comparative Findings, "
+            "add a subsection relating it to the sources. Quote its values exactly, do not compute new "
+            "statistics, do not cite it with a source number, and say so if the sources are not comparable. "
+            "The full table is appended to the report automatically, so do not repeat it.\n\n"
+            f"EXPERIMENTAL DATA:\n{lab_data}"
+        )
 
     completion = client.chat.completions.create(
         model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
@@ -67,8 +86,12 @@ def generate_report(topic: str, summaries: list[PaperSummary], depth: str = "Sta
         temperature=0.2,
     )
 
+    markdown = completion.choices[0].message.content or ""
+    if lab_data:
+        markdown += f"\n\n## Appendix: Experimental Data\n\n{lab_data}\n"
+
     return ResearchReport(
         topic=topic,
-        markdown_content=completion.choices[0].message.content or "",
+        markdown_content=markdown,
         sources=summaries,
     )
