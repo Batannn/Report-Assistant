@@ -6,8 +6,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.research_assistant.report.citations import link_citations  # noqa: E402
-from src.research_assistant.schemas import PaperSummary  # noqa: E402
+from src.research_assistant.report.citations import (  # noqa: E402
+    check_citations,
+    cited_numbers,
+    link_citations,
+    strip_references,
+)
+from src.research_assistant.schemas import PaperSummary, ResearchReport  # noqa: E402
 
 
 def source(url):
@@ -42,3 +47,48 @@ def test_citations_become_links(text, expected):
 )
 def test_everything_else_is_unchanged(text):
     assert link_citations(text, SOURCES) == text
+
+
+def test_ranges_are_expanded():
+    assert link_citations("[1-2]", SOURCES) == ONE + TWO
+    assert cited_numbers("1, 3–5") == [1, 3, 4, 5]
+
+
+# ---------- reference list ----------
+
+@pytest.mark.parametrize("heading", ["## References", "## 5. References", "# **References:**", "### Bibliography"])
+def test_reference_section_is_removed(heading):
+    level = heading.split()[0]
+    text = f"# T\n\nText\n\n{heading}\n\n- [1] Invented\n\n{level}# Sub\n\nx\n\n{level} Next\n\nKept"
+    assert strip_references(text) == f"# T\n\nText\n\n{level} Next\n\nKept"
+
+
+def test_text_about_references_is_kept():
+    text = "## Cross-references in papers\n\nReferences\n"
+    assert strip_references(text) == text.rstrip()
+
+
+# ---------- checks ----------
+
+def check(markdown, **findings):
+    sources = [source("u").model_copy(update={"key_findings": findings.get(f"s{n}", "")}) for n in (1, 2)]
+    return check_citations(ResearchReport(topic="T", markdown_content=markdown, sources=sources))
+
+
+def test_clean_report_has_no_problems():
+    assert check("Efficiency reached 26.1% [1]. Few steps in 2023 [2].", s1="It is 26.1 %") == []
+
+
+def test_unknown_and_unused_sources_are_reported():
+    assert check("Text [1] and [7].") == ["[7] does not match any paper", "[2] is never cited"]
+
+
+def test_value_missing_from_the_cited_paper_is_reported():
+    assert check("It reached 31.5% [1]. Other [2].", s1="It is 26.1%", s2="31.5%") == [
+        "31.5% is not in the summary of [1]"
+    ]
+
+
+def test_measured_values_and_the_reference_list_are_not_reported():
+    markdown = "We got 1.67 V, unlike [1, 2].\n\n## References\n\n- [9] 9.99\n\n## Appendix: Experimental Data\n\n| U | 1.67 |"
+    assert check(markdown) == []

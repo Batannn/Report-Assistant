@@ -1,5 +1,7 @@
-import os
-from openai import OpenAI
+import re
+from src.research_assistant.errors import ReportError
+from src.research_assistant.llm import get_client, get_model
+from src.research_assistant.report.citations import format_references, strip_references
 from src.research_assistant.schemas import PaperSummary, ResearchReport
 
 
@@ -12,17 +14,14 @@ def generate_report(
     """Synthesize structured paper summaries into a cohesive Markdown research report.
 
     `lab_data` (Markdown from `summarize_lab_data`) is always included verbatim, so the
-    measured values in the report never depend on the LLM copying them correctly.
+    measured values in the report never depend on the LLM copying them correctly. The
+    reference list is built from the sources for the same reason.
     """
-    api_key = os.getenv("OPENAI_API_KEY")
+    client = get_client()
 
-    references_block = "\n".join(
-        f"- **[{idx}]** {', '.join(s.authors[:3])}{' et al.' if len(s.authors) > 3 else ''} "
-        f"({s.year}). *{s.title}*. [{s.url}]({s.url})"
-        for idx, s in enumerate(summaries, start=1)
-    )
+    references_block = format_references(summaries)
 
-    if not api_key:
+    if client is None:
         sections = [
             f"# Research Report: {topic}\n",
             "## 1. Executive Summary\n",
@@ -46,7 +45,6 @@ def generate_report(
             sources=summaries,
         )
 
-    client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL"))
     sources_context = "\n\n".join(
         f"[{idx}] Title: {s.title} ({s.year})\n"
         f"Objective: {s.objective}\n"
@@ -64,9 +62,9 @@ def generate_report(
         "2. Key Themes & Methodologies Across Studies\n"
         "3. Comparative Findings\n"
         "4. Research Gaps & Future Directions\n"
-        "5. References (use the exact reference list provided below)\n\n"
-        f"SOURCES:\n{sources_context}\n\n"
-        f"REFERENCES LIST:\n{references_block}"
+        "Do not write a reference list, it is appended to the report automatically.\n"
+        "Write math as LaTeX between dollar signs.\n\n"
+        f"SOURCES:\n{sources_context}"
     )
     if lab_data:
         prompt += (
@@ -78,7 +76,7 @@ def generate_report(
         )
 
     completion = client.chat.completions.create(
-        model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+        model=get_model(),
         messages=[
             {"role": "system", "content": "You are an academic research synthesis assistant."},
             {"role": "user", "content": prompt},
@@ -86,7 +84,14 @@ def generate_report(
         temperature=0.2,
     )
 
-    markdown = completion.choices[0].message.content or ""
+    markdown = (completion.choices[0].message.content or "").strip()
+    if not markdown:
+        raise ReportError("The language model returned an empty report. Try again or use fewer papers.")
+    # Many models delimit math with \( \) and \[ \], which Markdown does not support. \[1\] is a citation.
+    markdown = re.sub(r"\\\[([\d\s,;–-]+)\\\]", r"[\1]", markdown)
+    markdown = re.sub(r"\\\((.+?)\\\)", lambda m: f"${m[1].strip()}$", markdown)
+    markdown = re.sub(r"\\\[(.+?)\\\]", lambda m: f"$$\n{m[1].strip()}\n$$", markdown, flags=re.DOTALL)
+    markdown = strip_references(markdown) + f"\n\n## 5. References\n\n{references_block}"
     if lab_data:
         markdown += f"\n\n## Appendix: Experimental Data\n\n{lab_data}\n"
 

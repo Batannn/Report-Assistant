@@ -33,6 +33,8 @@ Report-Assistant/
     └── research_assistant/
         ├── __init__.py
         ├── schemas.py               # Shared Pydantic contracts (Paper, PaperSummary, ResearchReport)
+        ├── llm.py                   # Language model client and model name, used by every step
+        ├── errors.py                # Messages for failures the user can fix
         ├── pipeline.py              # End-to-end orchestrator (Search -> Summarize -> Report)
         ├── search/
         │   ├── __init__.py
@@ -40,11 +42,13 @@ Report-Assistant/
         ├── summarize/
         │   ├── __init__.py
         │   ├── summarizer.py        # Per-paper structured summarization
+        │   ├── full_text.py         # Methods and conclusions from arXiv PDFs
         │   └── lab_data.py          # Statistics from uploaded .csv/.xlsx measurements
         └── report/
             ├── __init__.py
             ├── generator.py         # Cross-paper synthesis, citations, and file exporters
-            └── citations.py         # Links [1], [2] in the displayed report to their papers
+            ├── export.py            # .docx, .pdf and .tex export (fonts/ holds the PDF font)
+            └── citations.py         # Reference list, citation links and citation checks
 ```
 
 ---
@@ -159,6 +163,11 @@ Open the local URL shown in the terminal (typically `http://localhost:8501`).
 ```bash
 python main.py --topic "Large Language Models in Software Engineering" --papers 4 --depth Standard --out report.md
 ```
+The extension of `--out` sets the format: `.md`, `.docx`, `.pdf` or `.tex`.
+
+Add `--full-text` to summarize arXiv papers from their methods and conclusions too, not only the abstract.
+It is slower and needs an API key.
+
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
 
