@@ -9,6 +9,7 @@ from src.research_assistant.llm import get_client, get_model
 from src.research_assistant.pipeline import run_research_pipeline
 from src.research_assistant.report.citations import check_citations, link_citations
 from src.research_assistant.report.export import FORMATS
+from src.research_assistant.report.prompts import build_qa_system_prompt
 from src.research_assistant.summarize.lab_data import summarize_lab_data
 
 load_dotenv()
@@ -239,8 +240,7 @@ else:
                         messages=[
                             {
                                 "role": "system",
-                                "content": "Answer questions grounded in this research report:\n\n"
-                                + report.markdown_content,
+                                "content": build_qa_system_prompt(report.markdown_content),
                             },
                             *st.session_state.chat_history,
                         ],

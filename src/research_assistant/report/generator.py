@@ -2,6 +2,7 @@ import re
 from src.research_assistant.errors import ReportError
 from src.research_assistant.llm import get_client, get_model
 from src.research_assistant.report.citations import format_references, strip_references
+from src.research_assistant.report.prompts import build_report_messages
 from src.research_assistant.schemas import PaperSummary, ResearchReport
 
 
@@ -45,42 +46,11 @@ def generate_report(
             sources=summaries,
         )
 
-    sources_context = "\n\n".join(
-        f"[{idx}] Title: {s.title} ({s.year})\n"
-        f"Objective: {s.objective}\n"
-        f"Methodology: {s.methodology}\n"
-        f"Findings: {s.key_findings}\n"
-        f"Limitations: {s.limitations}"
-        for idx, s in enumerate(summaries, start=1)
-    )
-
-    prompt = (
-        f"Write a {depth.lower()} scientific literature report on the topic: '{topic}'.\n"
-        "Use ONLY the provided sources and cite claims inline using [1], [2], etc.\n"
-        "Structure the report in clean Markdown with these sections:\n"
-        "1. Executive Summary\n"
-        "2. Key Themes & Methodologies Across Studies\n"
-        "3. Comparative Findings\n"
-        "4. Research Gaps & Future Directions\n"
-        "Do not write a reference list, it is appended to the report automatically.\n"
-        "Write math as LaTeX between dollar signs.\n\n"
-        f"SOURCES:\n{sources_context}"
-    )
-    if lab_data:
-        prompt += (
-            "\n\nThe user also measured the experimental data summarized below. In Comparative Findings, "
-            "add a subsection relating it to the sources. Quote its values exactly, do not compute new "
-            "statistics, do not cite it with a source number, and say so if the sources are not comparable. "
-            "The full table is appended to the report automatically, so do not repeat it.\n\n"
-            f"EXPERIMENTAL DATA:\n{lab_data}"
-        )
+    messages = build_report_messages(topic=topic, summaries=summaries, depth=depth, lab_data=lab_data)
 
     completion = client.chat.completions.create(
         model=get_model(),
-        messages=[
-            {"role": "system", "content": "You are an academic research synthesis assistant."},
-            {"role": "user", "content": prompt},
-        ],
+        messages=messages,
         temperature=0.2,
     )
 

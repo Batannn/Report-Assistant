@@ -1,4 +1,5 @@
 """Everything about [n] citations: linking them, and checking them against the sources."""
+from dataclasses import dataclass
 import re
 
 from src.research_assistant.schemas import PaperSummary, ResearchReport
@@ -75,10 +76,40 @@ def _values(text: str) -> dict[float, str]:
     return values
 
 
-def check_citations(report: ResearchReport) -> list[str]:
-    """Problems a reader should look at. An empty list does not prove that the report is right.
+@dataclass(frozen=True)
+class CitationAudit:
+    """Structured citation accuracy and coverage report for a generated ResearchReport."""
 
-    Values are compared with the paper summaries the report was written from.
+    total_sources: int
+    cited_sources: list[int]
+    uncited_sources: list[int]
+    unknown_citations: list[int]
+    unsupported_values: list[str]
+    inline_citation_count: int
+
+    @property
+    def citation_coverage(self) -> float:
+        """Fraction of retrieved sources cited at least once (0.0 to 1.0)."""
+        return len(self.cited_sources) / self.total_sources if self.total_sources else 1.0
+
+    @property
+    def problems(self) -> list[str]:
+        """Human-readable list of citation issues for the UI and CLI."""
+        return (
+            [f"[{number}] does not match any paper" for number in self.unknown_citations]
+            + list(self.unsupported_values)
+            + [f"[{number}] is never cited" for number in self.uncited_sources]
+        )
+
+
+def audit_citations(
+    report: ResearchReport,
+    abstracts: dict[str, str] | None = None,
+) -> CitationAudit:
+    """Audit inline citations against paper summaries and optional retrieved abstracts.
+
+    `abstracts` maps `paper_id -> abstract` so numeric claims that appeared in the original
+    retrieved abstract (even if omitted from a short summary) are verified accurately.
     """
     body = strip_references(report.markdown_content)
     lab_start = re.search(r"^#+.*Experimental Data\s*$", body, re.MULTILINE)
@@ -86,11 +117,15 @@ def check_citations(report: ResearchReport) -> list[str]:
 
     cited: set[int] = set()
     unknown: set[int] = set()
-    unsupported = []
+    unsupported: list[str] = []
+    inline_count = 0
+
     for sentence in re.split(r"\n+|(?<=[.!?])\s+(?=[A-Z*])", body):
+        matches = [match for match in _SKIP_OR_CITATION.finditer(sentence) if match["numbers"]]
+        inline_count += len(matches)
         numbers = {
             number
-            for match in _SKIP_OR_CITATION.finditer(sentence) if match["numbers"]
+            for match in matches
             for number in cited_numbers(match["numbers"])
         }
         known = {number for number in numbers if 1 <= number <= len(report.sources)}
@@ -100,7 +135,9 @@ def check_citations(report: ResearchReport) -> list[str]:
             continue
         sources = [report.sources[number - 1] for number in sorted(known)]
         source_text = " ".join(
-            f"{s.title} {s.objective} {s.methodology} {s.key_findings} {s.limitations}" for s in sources
+            f"{s.title} {s.objective} {s.methodology} {s.key_findings} {s.limitations} "
+            f"{(abstracts or {}).get(s.paper_id, '')}"
+            for s in sources
         )
         supported = _source_numbers(source_text) | lab_values
         for value, text in _values(_SKIP_OR_CITATION.sub("", sentence)).items():
@@ -108,10 +145,25 @@ def check_citations(report: ResearchReport) -> list[str]:
                 labels = "".join(f"[{number}]" for number in sorted(known))
                 unsupported.append(f"{text} is not in the summary of {labels}")
 
-    problems = [f"[{number}] does not match any paper" for number in sorted(unknown)]
-    problems += list(dict.fromkeys(unsupported))
-    problems += [f"[{n}] is never cited" for n in range(1, len(report.sources) + 1) if n not in cited]
-    return problems
+    return CitationAudit(
+        total_sources=len(report.sources),
+        cited_sources=sorted(cited),
+        uncited_sources=[n for n in range(1, len(report.sources) + 1) if n not in cited],
+        unknown_citations=sorted(unknown),
+        unsupported_values=list(dict.fromkeys(unsupported)),
+        inline_citation_count=inline_count,
+    )
+
+
+def check_citations(
+    report: ResearchReport,
+    abstracts: dict[str, str] | None = None,
+) -> list[str]:
+    """Problems a reader should look at. An empty list does not prove that the report is right.
+
+    Values are compared with the paper summaries (and optional retrieved abstracts) the report was written from.
+    """
+    return audit_citations(report, abstracts=abstracts).problems
 
 
 def _source_numbers(text: str) -> set[float]:
