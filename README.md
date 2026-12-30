@@ -46,9 +46,11 @@ Report-Assistant/
         │   └── lab_data.py          # Statistics from uploaded .csv/.xlsx measurements
         └── report/
             ├── __init__.py
+            ├── prompts.py           # Academic system, synthesis, and Q&A prompts
             ├── generator.py         # Cross-paper synthesis, citations, and file exporters
             ├── export.py            # .docx, .pdf and .tex export (fonts/ holds the PDF font)
-            └── citations.py         # Reference list, citation links and citation checks
+            ├── citations.py         # Reference list, citation links and citation audit
+            └── evaluation.py        # Report quality rubric and university-topic benchmark
 ```
 
 ---
@@ -172,6 +174,11 @@ Narrow the search with `--from-year 2020 --to-year 2024` and `--keyword stabilit
 
 Add `--lab-data measurements.csv` to include your own measurements (`.csv` or `.xlsx`, column names in the first row).
 CSV columns may be separated by `,`, `;` or tabs; files with decimal commas must use `;` or tabs.
+
+### 3. Quality Benchmark (Sample University Topics)
+```bash
+python -m src.research_assistant.report.evaluation --topics 3 --depth Standard --out benchmark.md
+```
 
 ---
 
